@@ -1,0 +1,35 @@
+# Machine-specific settings and credentials
+.env
+.env.*
+!.env.example
+local.properties
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.mobileprovision
+*.pem
+*.key
+*.cer
+*.der
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Build outputs and local history
+*.apk
+*.aab
+*.ipa
+*.exe
+*.pdb
+*.msix
+*.log
+*.dSYM/
+Windows/bin/
+Windows/obj/
+recent.txt
