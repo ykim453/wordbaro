@@ -4,6 +4,17 @@
 
 ![워드바로 Windows 첫 화면의 파일 열기 버튼, 끌어놓기 영역, 최근 문서와 즐겨찾기 탭](assets/wordbaro.png)
 
+## 소스와 실행 방법
+
+| 버전 | 소스 | 시작하기 |
+| --- | --- | --- |
+| 모바일 · Flutter | [화면과 문서 처리](barodoc/lib) · [Android](barodoc/android) · [iOS](barodoc/ios) · [테스트](barodoc/test) | [개발 환경과 빌드 방법](barodoc/README.md) |
+| Windows · C# / WPF | [화면과 문서 처리](Windows) · [PDF 렌더링](Windows/PdfHost.cs) | [빌드 방법](Windows/README.md) · [사용 안내](Windows/안내.txt) |
+
+모바일은 `barodoc` 폴더에서 `flutter pub get` 후 `flutter test --concurrency=1`로 문서 읽기와 화면 동작을 확인할 수 있습니다. Windows는 `Windows` 폴더에서 PowerShell로 `.\build.ps1`을 실행한 뒤 `WordBaro.exe`를 엽니다.
+
+두 버전 모두 첫 화면에서 예시 PDF를 열어 페이지 이동과 확대를 시험할 수 있습니다.
+
 ## 같은 이름의 문서를 다시 열면 어떻게 될까요?
 
 모바일에서 즐겨찾기에 넣어 둔 `회의록.docx`를 다시 열 때는 기존 기록을 유지하고 싶었습니다. 같은 이름의 수정본을 받았다면 이전 문서도 다시 열 수 있어야 했습니다.
@@ -28,5 +39,7 @@
 ## 지원 범위
 
 PDF는 페이지 단위로, 한글과 Word는 본문 위주로 보여 줍니다. Excel은 시트에 저장된 셀 값을 표시합니다. 복잡한 문서의 원래 배치 재현, 문서 편집, 수식 재계산은 지원하지 않습니다.
+
+본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
 
 [김예솔의 프로젝트 모음으로 돌아가기](https://github.com/ykim453)
