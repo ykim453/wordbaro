@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'library.dart';
 import 'reader.dart';
 
+part 'slide_view.dart';
+
 const _blue = Color(0xFF3954DB);
 const _ink = Color(0xFF182443);
 const _hint = Color(0xFF596886);
@@ -28,7 +30,9 @@ class _ViewerState extends State<Viewer> {
   Entry get item => widget.item;
   bool get _quickLook =>
       Platform.isIOS &&
-      (item.format == Format.word || item.format == Format.excel);
+      (item.format == Format.word ||
+          item.format == Format.excel ||
+          item.format == Format.powerpoint);
 
   Future<Object> _open() async {
     if (item.format != Format.pdf) {
@@ -139,8 +143,9 @@ class _ViewerState extends State<Viewer> {
               );
             }
             final content = state.requireData;
-            if (content is int) return _Pdf(path: item.path, count: content);
+            if (content is int) return _Pages.pdf(item.path, content);
             final doc = content as Contents;
+            if (doc.slides.isNotEmpty) return _Pages.slides(doc.slides);
             if (doc.sheets.isNotEmpty) return _Sheets(doc.sheets);
             return _TextReader(doc.paragraphs, item.format == Format.hangul);
           },
@@ -188,15 +193,20 @@ class _Message extends StatelessWidget {
   );
 }
 
-class _Pdf extends StatefulWidget {
-  const _Pdf({required this.path, required this.count});
-  final String path;
-  final int count;
+class _Pages extends StatefulWidget {
+  const _Pages.pdf(this.path, this._count) : slides = null;
+  const _Pages.slides(this.slides) : path = null, _count = 0;
+  final String? path;
+  final List<Slide>? slides;
+  final int _count;
+  int get count => slides?.length ?? _count;
   @override
-  State<_Pdf> createState() => _PdfState();
+  State<_Pages> createState() => _PagesState();
 }
 
-class _PdfState extends State<_Pdf> {
+class _PagesState extends State<_Pages> {
+  double _fontSize = 17;
+  bool get _deck => widget.slides != null;
   final _pager = PageController();
   int _page = 0;
   bool _zoomed = false;
@@ -216,7 +226,7 @@ class _PdfState extends State<_Pdf> {
           final valid =
               number != null && number! >= 1 && number! <= widget.count;
           return AlertDialog(
-            title: const Text('페이지 이동'),
+            title: Text(_deck ? '슬라이드 이동' : '페이지 이동'),
             content: TextField(
               autofocus: true,
               keyboardType: TextInputType.number,
@@ -258,23 +268,30 @@ class _PdfState extends State<_Pdf> {
               _page = i;
               _zoomed = false;
             }),
-            itemBuilder: (context, i) => _PdfPage(
-              path: widget.path,
-              index: i,
-              onZoom: (isZoomed) {
-                if (mounted && i == _page && isZoomed != _zoomed) {
-                  setState(() => _zoomed = isZoomed);
-                }
-              },
-            ),
+            itemBuilder: (context, i) => _deck
+                ? _SlidePage(
+                    slide: widget.slides![i],
+                    number: i + 1,
+                    size: _fontSize,
+                  )
+                : _PdfPage(
+                    path: widget.path!,
+                    index: i,
+                    onZoom: (isZoomed) {
+                      if (mounted && i == _page && isZoomed != _zoomed) {
+                        setState(() => _zoomed = isZoomed);
+                      }
+                    },
+                  ),
           ),
         ),
       ),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           IconButton(
-            tooltip: '이전 페이지',
+            tooltip: _deck ? '이전 슬라이드' : '이전 페이지',
             icon: const Icon(Icons.chevron_left_rounded),
             onPressed: _page == 0 ? null : () => _pager.jumpToPage(_page - 1),
           ),
@@ -286,12 +303,29 @@ class _PdfState extends State<_Pdf> {
             ),
           ),
           IconButton(
-            tooltip: '다음 페이지',
+            tooltip: _deck ? '다음 슬라이드' : '다음 페이지',
             icon: const Icon(Icons.chevron_right_rounded),
             onPressed: _page >= widget.count - 1
                 ? null
                 : () => _pager.jumpToPage(_page + 1),
           ),
+          if (_deck) ...[
+            const SizedBox(height: 20, child: VerticalDivider()),
+            IconButton(
+              tooltip: '글자 작게',
+              onPressed: _fontSize > 13
+                  ? () => setState(() => _fontSize -= 2)
+                  : null,
+              icon: const Icon(Icons.text_decrease_rounded),
+            ),
+            IconButton(
+              tooltip: '글자 크게',
+              onPressed: _fontSize < 29
+                  ? () => setState(() => _fontSize += 2)
+                  : null,
+              icon: const Icon(Icons.text_increase_rounded),
+            ),
+          ],
         ],
       ),
     ],

@@ -7,6 +7,7 @@ import 'package:archive/archive.dart'
 import 'package:xml/xml.dart';
 
 part 'legacy.dart';
+part 'slides.dart';
 
 const notice = '본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.';
 const oversized = '문서가 너무 복잡하거나 커서 미리 볼 수 없어요.';
@@ -46,6 +47,7 @@ class Sheet {
 class Contents {
   final paragraphs = <Paragraph>[];
   final sheets = <Sheet>[];
+  final slides = <Slide>[];
   int _length = 0;
   void append(String s, [bool heading = false]) {
     s = s.trim();
@@ -76,7 +78,7 @@ Contents readDocument(String path) {
 Contents parseDocument(Uint8List data, String ext) {
   try {
     final result = Contents();
-    if (['doc', 'xls', 'hwp'].contains(ext)) {
+    if (['doc', 'xls', 'hwp', 'ppt'].contains(ext)) {
       final compound = _Compound(data);
       switch (ext) {
         case 'hwp':
@@ -85,6 +87,8 @@ Contents parseDocument(Uint8List data, String ext) {
           _doc(compound, result);
         case 'xls':
           _xls(compound, result);
+        case 'ppt':
+          _ppt(compound, result);
       }
     } else {
       if (data.length > 8 && data[0] == 0xd0 && data[1] == 0xcf) {
@@ -108,11 +112,15 @@ Contents parseDocument(Uint8List data, String ext) {
           }
         case 'xlsx':
           _workbook(z, result);
+        case 'pptx':
+          _pptx(z, result);
         default:
           throw const ReadIssue(damaged);
       }
     }
-    if (result.paragraphs.isEmpty && result.sheets.isEmpty) {
+    if (result.paragraphs.isEmpty &&
+        result.sheets.isEmpty &&
+        result.slides.isEmpty) {
       throw const ReadIssue(noText);
     }
     return result;
@@ -160,11 +168,11 @@ class _Package {
       files[header.filename.toLowerCase()] = header.file!;
     }
   }
-  XmlDocument xml(String path) {
+  Uint8List unpack(String path, int limit) {
     final f = files[path.toLowerCase()];
     if (f == null) throw const ReadIssue(damaged);
     final length = f.header!.uncompressedSize!;
-    if (length > min(12 * 1024 * 1024, budget)) {
+    if (length > limit) {
       throw const ReadIssue(oversized);
     }
     final packed = f.rawContent!.toUint8List();
@@ -173,10 +181,15 @@ class _Package {
       8 => _inflate(packed, length),
       _ => throw const ReadIssue(damaged),
     };
-    budget -= bytes.length;
     if (bytes.length != length || getCrc32(bytes) != f.header!.crc32) {
       throw const ReadIssue(damaged);
     }
+    return bytes;
+  }
+
+  XmlDocument xml(String path) {
+    final bytes = unpack(path, min(12 * 1024 * 1024, budget));
+    budget -= bytes.length;
     final source = utf8.decode(bytes);
     if (source.contains('<!DOCTYPE') || source.contains('<!ENTITY')) {
       throw const ReadIssue(damaged);

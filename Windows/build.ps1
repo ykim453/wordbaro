@@ -10,5 +10,5 @@ foreach($lib in @('Foundation','Data','Storage','Graphics','UI')){$flags+="/r:$m
 
 $flags+='/resource:Main.xaml,Main.xaml','/resource:guide.pdf,guide.pdf','/win32icon:book.ico','/win32manifest:app.manifest'
 $flags+='/target:winexe','/out:WordBaro.exe'
-& $compiler @flags Main.cs Models.cs PdfHost.cs Office.cs Legacy.cs Pdf.cs
+& $compiler @flags Main.cs Models.cs PdfHost.cs Office.cs Legacy.cs Slides.cs Pdf.cs
 if($LASTEXITCODE -ne 0){throw "Build failed."}

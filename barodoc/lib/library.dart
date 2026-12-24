@@ -10,7 +10,8 @@ enum Format {
   pdf('PDF', 'PDF', ['pdf']),
   hangul('한글', '한', ['hwp', 'hwpx']),
   word('Word', 'W', ['doc', 'docx']),
-  excel('Excel', 'X', ['xls', 'xlsx']);
+  excel('Excel', 'X', ['xls', 'xlsx']),
+  powerpoint('PowerPoint', 'P', ['ppt', 'pptx']);
 
   final String label, mark;
   final List<String> extensions;
@@ -66,7 +67,9 @@ String _safe(String name) {
       .replaceAll(RegExp(r'[/\\:\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'), '_')
       .trim();
   if (Format.of(cleaned) == null || !cleaned.contains('.')) {
-    throw const FormatException('PDF, 한글, Word, Excel 파일을 선택해 주세요.');
+    throw const FormatException(
+      'PDF, 한글, Word, Excel, PowerPoint 파일을 선택해 주세요.',
+    );
   }
   final last = cleaned.lastIndexOf('.');
   return String.fromCharCodes(cleaned.substring(0, last).runes.take(58)) +

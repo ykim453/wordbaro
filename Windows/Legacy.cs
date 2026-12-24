@@ -11,7 +11,7 @@ using System.Linq;
 
 namespace WordBaro {
     // 본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
-    internal static class Legacy {
+    internal static partial class Legacy {
         // Windows Structured Storage reads compound streams, including mini streams.
         [ComImport,Guid("0000000b-0000-0000-C000-000000000046"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface Storage {
@@ -49,6 +49,7 @@ namespace WordBaro {
                     case ".hwp":ReadHwp(storage,doc);break;
                     case ".doc":ReadDoc(storage,doc);break;
                     case ".xls":ReadXls(storage,doc);break;
+                    case ".ppt":ReadPpt(storage,doc);break;
                 }
             }finally{Marshal.ReleaseComObject(storage);}
         }

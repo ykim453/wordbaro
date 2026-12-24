@@ -37,6 +37,8 @@ namespace WordBaro
     internal sealed class Document : IDisposable
     {
         public readonly List<Sheet> Sheets = new List<Sheet>();
+        public readonly List<Slide> Slides = new List<Slide>();
+        public int SlideChars;
         public readonly StringBuilder Body = new StringBuilder();
         public string Text;
         public string FilePath;
@@ -51,12 +53,12 @@ namespace WordBaro
             if(Body.Length>0)Body.AppendLine().AppendLine();
             Body.Append(text.Trim());
         }
-        public static readonly string[] Types={"pdf","hwp","hwpx","doc","docx","xls","xlsx"};
+        public static readonly string[] Types={"pdf","hwp","hwpx","doc","docx","xls","xlsx","ppt","pptx"};
         public static async Task<Document> Open(string file)
         {
             bool sample=file==null;
             string kind=sample ? "pdf" : Path.GetExtension(file).TrimStart('.').ToLowerInvariant();
-            if(!Types.Contains(kind))throw new InvalidDataException("PDF, 한글, Word 또는 Excel 파일을 선택해 주세요.");
+            if(!Types.Contains(kind))throw new InvalidDataException("PDF, 한글, Word, Excel 또는 PowerPoint 파일을 선택해 주세요.");
             var doc=new Document{FilePath=file,Title=sample?"워드바로 사용 안내.pdf":Path.GetFileName(file),Kind=kind};
             if(!sample){
                 var info=new FileInfo(file);
@@ -76,12 +78,12 @@ namespace WordBaro
                 doc.Pages=await Pdf.Load(bytes);
             }
             else{
-                if(kind=="docx"||kind=="xlsx"||kind=="hwpx")Office.Read(file,doc);
+                if(kind=="docx"||kind=="xlsx"||kind=="hwpx"||kind=="pptx")Office.Read(file,doc);
                 else Legacy.Read(file,doc);
-                if(doc.Sheets.Count==0 && doc.Body.Length==0)
+                if(doc.Sheets.Count==0 && doc.Slides.Count==0 && doc.Body.Length==0)
                     throw new InvalidDataException("읽을 수 있는 글이 없어요. 그림이나 스캔으로만 된 문서는 원본 앱에서 열어 주세요.");
                 if(doc.Sheets.Sum(s=>(long)s.Count)>200000)throw new InvalidDataException("셀 수가 너무 많아 표시할 수 없어요.");
-                doc.Text=doc.Body.ToString();
+                if(doc.Slides.Count==0 && doc.Sheets.Count==0)doc.Text=doc.Body.ToString();
                 doc.Body.Clear();
             }
             return doc;
