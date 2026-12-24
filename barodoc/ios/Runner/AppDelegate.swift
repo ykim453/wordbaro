@@ -10,7 +10,7 @@ import QuickLook
     private var pending: [URL] = []
     private var ready = false
     private let queue = DispatchQueue(label: "kr.yesol.barodoc.files", qos: .userInitiated)
-    private let allowed = ["pdf", "docx", "doc", "xlsx", "xls", "hwp", "hwpx"]
+    private let allowed = ["pdf", "docx", "doc", "xlsx", "xls", "ppt", "pptx", "hwp", "hwpx"]
     private var preview: URL?
     private var library: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -46,7 +46,7 @@ import QuickLook
                 var values = URLResourceValues()
                 values.isExcludedFromBackup = true
                 try directory.setResourceValues(values)
-                result(directory.path)
+                result(["directory": directory.path, "opening": !pending.isEmpty])
                 ready = true
                 for url in pending { receive(url, nil) }
                 pending.removeAll()
@@ -119,7 +119,7 @@ import QuickLook
             var problem: NSError?
             NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &problem) { item in
                 guard self.allowed.contains(url.pathExtension.lowercased()) else {
-                    message = "PDF, 한글, Word, Excel 문서를 선택해 주세요."
+                    message = "PDF, 한글, Word, Excel, PowerPoint 문서를 선택해 주세요."
                     return
                 }
                 do {

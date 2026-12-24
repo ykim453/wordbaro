@@ -27,6 +27,8 @@ class MainActivity : FlutterActivity() {
     private val extensions = mapOf(
         "pdf" to "application/pdf", "hwp" to "application/x-hwp", "hwpx" to "application/hwp+zip",
         "doc" to "application/msword", "xls" to "application/vnd.ms-excel",
+        "ppt" to "application/vnd.ms-powerpoint",
+        "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
@@ -46,7 +48,8 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) {
                 val message = when (e) {
                     is TooLarge -> "100MB 이하의 문서를 선택해 주세요."
-                    is Unsupported -> "PDF, 한글, Word, Excel 문서를 선택해 주세요."
+                    is Unsupported -> "PDF, 한글, Word, Excel, PowerPoint 문서를 선택해 주세요."
+                    is SecurityException -> "파일 읽기 권한이 없어요. 파일을 저장한 후 워드바로에서 열어 주세요."
                     else -> "문서를 열 수 없어요. 잠금 또는 파일 상태를 확인해 주세요."
                 }
                 runOnUiThread {
@@ -62,11 +65,10 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             when(call.method) {
                 "start" -> {
-                    result.success(library.absolutePath)
-                    if (!ready) {
-                        ready = true
-                        receive(intent)
-                    }
+                    val dir = library.absolutePath
+                    val incoming = !ready && receive(intent)
+                    ready = true
+                    result.success(mapOf("directory" to dir, "opening" to incoming))
                 }
                 "pick" -> {
                     if (picker != null) { result.success(null); return@setMethodCallHandler }
@@ -108,16 +110,18 @@ class MainActivity : FlutterActivity() {
         if (ready) receive(newIntent)
     }
     @Suppress("DEPRECATION")
-    private fun receive(source: Intent?) {
-        if (source == null || source.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val uri = when(source.action) {
-            Intent.ACTION_VIEW -> source.data
-            Intent.ACTION_SEND -> source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-                ?: source.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            else -> null
-        } ?: return
+    private fun receive(source: Intent?): Boolean {
+        if (source == null || source.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        if (source.action != Intent.ACTION_VIEW && source.action != Intent.ACTION_SEND) return false
+        val uri = runCatching {
+            val stream = if (source.action == Intent.ACTION_SEND)
+                source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) else null
+            stream ?: source.data ?: source.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        }.getOrNull()
+        val declared = source.type
         setIntent(Intent(Intent.ACTION_MAIN))
-        async(null) { copyIn(uri) }
+        async(null) { copyIn(uri ?: throw Unsupported(), declared) }
+        return true
     }
     @Deprecated("Activity result callback used by FlutterActivity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -126,25 +130,33 @@ class MainActivity : FlutterActivity() {
         picker = null
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) result?.success(null)
-        else async(result) { copyIn(uri) }
+        else async(result) { copyIn(uri, data?.type) }
     }
     private class TooLarge : Exception()
     private class Unsupported : Exception()
-    private fun copyIn(uri: Uri): Map<String,String> {
+    private fun inferExtension(type: String?): String? {
+        val mime = type.orEmpty().substringBefore(';').trim().lowercase()
+        return extensions.entries.find { it.value == mime }?.key ?: when {
+            mime == "application/x-pdf" -> "pdf"
+            mime == "application/mspowerpoint" -> "ppt"
+            "hwpx" in mime -> "hwpx"
+            "hwp" in mime -> "hwp"
+            else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.takeIf { it in extensions }
+        }
+    }
+    private fun copyIn(uri: Uri, declared: String?): Map<String,String> {
         require(uri.scheme == "content" && uri.authority != "$packageName.files")
-        val mime = contentResolver.getType(uri).orEmpty().lowercase()
         var name = runCatching {
             contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
                 if (it.moveToFirst()) it.getString(0) else null
             }
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "문서"
+        name = name.trim().ifBlank { "문서" }
         if (name.substringAfterLast('.', "").lowercase() !in extensions) {
-            val ext = extensions.entries.find { it.value == mime }?.key ?: when {
-                "hwpx" in mime -> "hwpx"
-                "hwp" in mime -> "hwp"
-                else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-            }
-            if (ext !in extensions) throw Unsupported()
+            val ext = inferExtension(runCatching { contentResolver.getType(uri) }.getOrNull())
+                ?: inferExtension(declared)
+                ?: uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in extensions }
+                ?: throw Unsupported()
             name += ".$ext"
         }
         val file = File.createTempFile("import-", ".tmp", cacheDir)

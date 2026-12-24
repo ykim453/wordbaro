@@ -30,13 +30,13 @@ namespace WordBaro {
             return raw;
         }
     }
-    internal static class Office {
+    internal static partial class Office {
         static IEnumerable<XElement> Nodes(this XContainer x,string tag){return x==null?Enumerable.Empty<XElement>():x.Descendants().Where(n=>n.Name.LocalName==tag);}
         static string Attr(this XElement e,string tag,string fallback=""){
             return e==null?fallback:e.Attributes().Where(x=>x.Name.LocalName==tag).Select(x=>x.Value).FirstOrDefault()??fallback;
         }
         static int N(string x,int fallback=0){int n;return Int32.TryParse(x,out n)?n:fallback;}
-        class Package {
+        partial class Package {
             Dictionary<string,ZipArchiveEntry> files=new Dictionary<string,ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
             long budget=24000000;
             public IEnumerable<string> Names{get{return files.Keys;}}
@@ -63,6 +63,7 @@ namespace WordBaro {
                 if(ext==".docx")Paragraphs(p.Xml("word/document.xml"),doc);
                 if(ext==".hwpx")foreach(var n in p.Names.Where(s=>Regex.IsMatch(s,@"^contents/section\d+\.xml$",RegexOptions.IgnoreCase)).OrderBy(s=>N(Regex.Match(s,@"\d+").Value)))Paragraphs(p.Xml(n),doc);
                 if(ext==".xlsx")Workbook(p,doc);
+                if(ext==".pptx")Presentation(p,doc);
             }
         }
         static void Paragraphs(XDocument x,Document doc){

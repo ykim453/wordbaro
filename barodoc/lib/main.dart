@@ -57,6 +57,7 @@ class _LibraryHomeState extends State<LibraryHome> {
   List<Entry> items = [];
   Format? filter;
   bool stars = false, searching = false, loading = false, broken = false;
+  bool _starting = true;
   Future<void> queue = Future.value();
 
   @override
@@ -64,8 +65,14 @@ class _LibraryHomeState extends State<LibraryHome> {
     super.initState();
     files.setMethodCallHandler((call) async {
       if (call.method == 'incoming') {
-        enqueue(() => _import(Map<String, dynamic>.from(call.arguments)));
+        enqueue(
+          () => _import(
+            Map<String, dynamic>.from(call.arguments),
+            external: true,
+          ),
+        );
       } else if (call.method == 'failed') {
+        if (mounted) setState(() => _starting = false);
         message(call.arguments.toString());
       }
     });
@@ -74,14 +81,25 @@ class _LibraryHomeState extends State<LibraryHome> {
 
   Future<void> _start() async {
     try {
-      final dir = await files.invokeMethod<String>('start');
-      if (dir == null) throw const FileSystemException();
+      final launch = await files.invokeMethod<Object>('start');
+      final dir = launch is Map ? launch['directory'] : launch;
+      if (dir is! String) throw const FileSystemException();
       final lib = Library(dir);
       final list = lib.list();
       _ready.complete(lib);
-      if (mounted) setState(() => items = list);
+      if (mounted) {
+        setState(() {
+          items = list;
+          _starting = launch is Map && launch['opening'] == true;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => broken = true);
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          broken = true;
+        });
+      }
     }
   }
 
@@ -109,7 +127,12 @@ class _LibraryHomeState extends State<LibraryHome> {
       } catch (e) {
         message(messageFor(e));
       } finally {
-        if (mounted) setState(() => loading = false);
+        if (mounted) {
+          setState(() {
+            loading = false;
+            _starting = false;
+          });
+        }
       }
     });
   }
@@ -119,7 +142,10 @@ class _LibraryHomeState extends State<LibraryHome> {
     if (data != null) await _import(data);
   }
 
-  Future<void> _import(Map<String, dynamic> data) async {
+  Future<void> _import(
+    Map<String, dynamic> data, {
+    bool external = false,
+  }) async {
     final library = await _ready.future;
     final entry = await library.add(data['path'], data['name']);
     if (!mounted) return;
@@ -130,7 +156,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       filter = null;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    showEntry(entry);
+    showEntry(entry, external: external);
   }
 
   Future<void> example() async {
@@ -152,7 +178,7 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
   }
 
-  void showEntry(Entry e) {
+  void showEntry(Entry e, {bool external = false}) {
     if (!File(e.path).existsSync()) {
       message('문서를 다시 선택해 주세요.');
       return;
@@ -167,12 +193,22 @@ class _LibraryHomeState extends State<LibraryHome> {
       items.insert(0, e);
     });
     final nav = Navigator.of(context);
-    nav.popUntil((r) => r.isFirst);
-    nav.push(
-      MaterialPageRoute(
-        builder: (_) => Viewer(item: e, onStar: () => star(e)),
-      ),
-    );
+    final viewer = Viewer(item: e, onStar: () => star(e));
+    if (external) {
+      // A document selected in a messenger goes straight to the reader.
+      // Replace any previous viewer or modal without flashing the library.
+      nav.pushAndRemoveUntil<void>(
+        PageRouteBuilder<void>(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, animation, secondary) => viewer,
+        ),
+        (route) => route.isFirst,
+      );
+    } else {
+      nav.popUntil((r) => r.isFirst);
+      nav.push(MaterialPageRoute<void>(builder: (_) => viewer));
+    }
   }
 
   Future<void> options(Entry e) async {
@@ -263,11 +299,11 @@ class _LibraryHomeState extends State<LibraryHome> {
               for (final pair in const [
                 [
                   '문서 열기',
-                  '파일을 선택하거나 다른 앱의 공유 또는 열기 메뉴에서 워드바로를 선택하세요. 앱과 파일 형식에 따라 메뉴에 보이지 않을 수 있어요.',
+                  '카카오톡에서 첨부파일을 내려받고 열기 또는 공유 메뉴에서 워드바로를 선택하세요. 목록에 없으면 기기에 저장한 뒤 여기서 파일 선택을 누르세요.',
                 ],
                 [
                   '읽을 수 있는 파일',
-                  'PDF는 페이지를 넘기고 확대할 수 있어요. 한글(HWP 5.x, HWPX)과 Word(DOC, DOCX)는 본문을, Excel(XLS, XLSX)은 저장된 셀 값을 보여줘요.',
+                  'PDF는 페이지를 넘기고 확대할 수 있어요. 한글(HWP 5.x, HWPX)과 Word(DOC, DOCX)는 본문을, Excel(XLS, XLSX)은 저장된 셀 값을 보여줘요. PowerPoint(PPT, PPTX)는 슬라이드별로 글을 읽고 옆으로 넘길 수 있어요.',
                 ],
                 [
                   '미리보기 범위',
@@ -320,6 +356,16 @@ class _LibraryHomeState extends State<LibraryHome> {
 
   @override
   Widget build(BuildContext context) {
+    if (_starting) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(
+            strokeWidth: 3,
+            semanticsLabel: '문서 여는 중',
+          ),
+        ),
+      );
+    }
     final query = _search.text.trim().toLowerCase();
     final visible = items
         .where(
@@ -476,10 +522,14 @@ class _LibraryHomeState extends State<LibraryHome> {
                                         Center(
                                           child: Padding(
                                             padding: const EdgeInsets.only(
-                                              right: 7,
+                                              right: 5,
                                             ),
                                             child: ChoiceChip(
-                                              label: Text(fmt?.label ?? '전체'),
+                                              label: Text(
+                                                fmt == Format.powerpoint
+                                                    ? 'PPT'
+                                                    : fmt?.label ?? '전체',
+                                              ),
                                               selected: fmt == filter,
                                               showCheckmark: false,
                                               side: BorderSide(
@@ -749,6 +799,7 @@ class BadgeFile extends StatelessWidget {
       Color(0xff087d9f),
       Color(0xff315ad5),
       Color(0xff087b5b),
+      Color(0xffc44322),
     ][kind.index];
     return Container(
       width: 43,
@@ -776,7 +827,7 @@ class OpenBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final narrow =
-        MediaQuery.sizeOf(context).width < 350 ||
+        MediaQuery.sizeOf(context).width < 365 ||
         MediaQuery.textScalerOf(context).scale(16) > 20;
     return Material(
       color: blue,
@@ -831,7 +882,7 @@ class OpenBanner extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'PDF · 한글 · Word · Excel',
+                      'PDF · 한글 · 워드 · 엑셀 · PPT',
                       style: TextStyle(
                         fontSize: 13,
                         color: Color(0xffebeeff),

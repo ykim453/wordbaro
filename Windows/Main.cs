@@ -14,9 +14,9 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("워드바로")]
 [assembly: AssemblyProduct("워드바로")]
-[assembly: AssemblyDescription("PDF · 한글 · Word · Excel 문서 뷰어")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyDescription("PDF · 한글 · Word · Excel · PowerPoint 문서 뷰어")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace WordBaro
 {
@@ -40,6 +40,7 @@ namespace WordBaro
         void Loading(bool flag){busy=flag;Visible("Busy",flag);View.Cursor=flag?Cursors.Wait:null;}
         DataGrid Table{get{return UI<DataGrid>("Table");}}
         ComboBox Sheets{get{return UI<ComboBox>("SheetList");}}
+        int PageCount{get{return doc==null?0:doc.Pages!=null?doc.Pages.Count:doc.Slides.Count;}}
         static string HistoryFile(){return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WordBaro","recent.txt");}
         internal MainWindow(bool test=false)
         {
@@ -76,7 +77,7 @@ namespace WordBaro
                 if(e.Key!=Key.Enter)return;
                 e.Handled=true;
                 int n;
-                if(!Int32.TryParse(Box("Page").Text,out n)||n<1||n>doc.Pages.Count){
+                if(!Int32.TryParse(Box("Page").Text,out n)||n<1||n>PageCount){
                     Box("Page").Text=(pageIndex+1).ToString();Report("전체 쪽 수 범위 안에서 입력해 주세요.",true);return;
                 }
                 await Turn(n-1);
@@ -108,7 +109,8 @@ namespace WordBaro
             if(busy)return;
             var picker=new OpenFileDialog{
                 Title="워드바로에서 문서 열기",CheckFileExists=true,Multiselect=false,
-                Filter="지원하는 문서|*.pdf;*.hwp;*.hwpx;*.doc;*.docx;*.xls;*.xlsx|PDF|*.pdf|한글|*.hwp;*.hwpx|Word|*.doc;*.docx|Excel|*.xls;*.xlsx"
+                Filter="지원하는 문서|"+String.Join(";",Document.Types.Select(ext=>"*."+ext))
+                    +"|PDF|*.pdf|한글|*.hwp;*.hwpx|Word|*.doc;*.docx|Excel|*.xls;*.xlsx|PowerPoint|*.ppt;*.pptx"
             };
             if(picker.ShowDialog(View)==true)await Open(picker.FileName);
         }
@@ -116,10 +118,11 @@ namespace WordBaro
         {
             MessageBox.Show(View,
                 "문서를 끌어다 놓거나 Ctrl+O로 열어 보세요. 파일 탐색기의 ‘연결 프로그램’에서 이 실행 파일을 선택할 수도 있어요.\n\n"+
-                "PDF는 Page Up과 Page Down으로 쪽을 옮깁니다. 한글과 Word 본문은 Ctrl+F로 찾고, Excel은 시트를 고른 뒤 셀을 클릭해 값을 확인하세요. Ctrl과 마우스 휠로 확대하거나 축소할 수 있어요.\n\n"+
+                "PDF와 PowerPoint는 Page Up과 Page Down으로 페이지를 옮깁니다. 한글과 Word 본문은 Ctrl+F로 찾고, Excel은 시트를 고른 뒤 셀을 클릭해 값을 확인하세요. Ctrl과 마우스 휠로 확대하거나 축소할 수 있어요.\n\n"+
+                "PowerPoint는 슬라이드별로 글을 읽을 수 있어요. PPTX는 일부 사진도 표시합니다. 원본 배치와 애니메이션은 지원하지 않아요.\n\n"+
                 "PDF 100MB, 다른 문서 40MB까지 읽을 수 있어요. 보호된 문서와 매우 큰 표는 지원하지 않아요. 이미지와 서식 일부가 생략되고 수식은 다시 계산하지 않아요.\n\n"+
                 "최근 목록에는 이 PC의 파일 경로와 별표만 기록됩니다. 목록에서 지워도 원본은 유지돼요.\n\n"+Notice,
-                "워드바로 1.0  ·  사용 안내",MessageBoxButton.OK,MessageBoxImage.Information);
+                "워드바로 1.1  ·  사용 안내",MessageBoxButton.OK,MessageBoxImage.Information);
         }
         async void OnKey(object sender,KeyEventArgs e)
         {
@@ -132,7 +135,7 @@ namespace WordBaro
                 TextBox input=doc==null?Box("Filter"):doc.Text!=null?Box("Find"):null;
                 if(input!=null){e.Handled=true;input.Focus();input.SelectAll();}
             }
-            else if(doc!=null&&doc.Pages!=null&&(e.Key==Key.PageUp||e.Key==Key.PageDown)){
+            else if(PageCount>0&&(e.Key==Key.PageUp||e.Key==Key.PageDown)){
                 e.Handled=true;await Turn(pageIndex+(e.Key==Key.PageUp?-1:1));
             }else if(doc!=null&&doc.Text!=null&&e.Key==Key.F3){e.Handled=true;FindNext();}
         }
@@ -143,6 +146,8 @@ namespace WordBaro
             Sheets.ItemsSource=null; Table.ItemsSource=null;Table.Columns.Clear();
             Box("TextContent").Clear();Box("Find").Clear();Box("Page").Clear();Box("Cell").Clear();
             UI<Image>("Paper").Source=null;
+            Box("SlideTitle").Clear();Box("SlideBody").Clear();
+            UI<StackPanel>("SlidePictures").Children.Clear();
             pageIndex=columnGroup=0;zoom=100;
         }
         internal void Home()
@@ -172,7 +177,7 @@ namespace WordBaro
                 star.Click+=(o,e)=>Star(item);
                 DockPanel.SetDock(star,Dock.Right);row.Children.Add(star);
                 var line=new DockPanel();
-                var hue=item.Kind=="PDF"?ColorOf("#C23049"):item.Kind.StartsWith("H")?ColorOf("#087D9F"):item.Kind.StartsWith("X")?ColorOf("#177857"):blue;
+                var hue=item.Kind=="PDF"?ColorOf("#C23049"):item.Kind.StartsWith("H")?ColorOf("#087D9F"):item.Kind.StartsWith("X")?ColorOf("#177857"):item.Kind.StartsWith("PPT")?ColorOf("#B44924"):blue;
                 var badge=new Border{CornerRadius=new CornerRadius(8),Padding=new Thickness(3,11,3,11),Width=62,Background=ColorOf("#F1F5FC"),Margin=new Thickness(0,0,15,0),
                     Child=new TextBlock{Text=item.Kind,TextAlignment=TextAlignment.Center,FontWeight=FontWeights.Bold,FontSize=12,Foreground=hue}};
                 DockPanel.SetDock(badge,Dock.Left);line.Children.Add(badge);
@@ -214,12 +219,15 @@ namespace WordBaro
                 View.Title=doc.Title+"  —  워드바로";
                 Label("Title").Text=doc.Title;Label("Title").ToolTip=file;
                 Visible("Welcome",false);Visible("Reader",true);
-                bool pdf=doc.Pages!=null,sheet=doc.Sheets.Count!=0;
-                Visible("PdfBar",pdf);Visible("PdfScroll",pdf);
-                Visible("FindBar",!pdf&&!sheet);Visible("TextPanel",!pdf&&!sheet);
+                bool pdf=doc.Pages!=null,sheet=doc.Sheets.Count!=0,slides=doc.Slides.Count!=0;
+                Visible("PdfBar",pdf||slides);Visible("PdfScroll",pdf);
+                Visible("SlideScroll",slides);
+                Visible("FindBar",doc.Text!=null);Visible("TextPanel",doc.Text!=null);
                 Visible("BookBar",sheet);Visible("Table",sheet);
                 if(pdf){
                     DisplayPage(first,0);
+                }else if(slides){
+                    DisplaySlide(0);
                 }else if(sheet){
                     Sheets.ItemsSource=doc.Sheets; Sheets.SelectedIndex=0;
                 }else{
@@ -233,6 +241,7 @@ namespace WordBaro
                 SetStar();
             }catch(Exception e){
                 if(next!=null)next.Dispose();
+                if(doc==null)Visible("Welcome",true);
                 Report(e is FileNotFoundException?"파일을 찾을 수 없어요. 이동한 문서는 다시 선택해 주세요.":
                     e is InvalidDataException?e.Message:
                     e is UnauthorizedAccessException?"파일을 읽을 권한이 없어요.":"문서를 열 수 없어요. 암호, 파일 형식 또는 손상 여부를 확인해 주세요.",true);
@@ -241,21 +250,50 @@ namespace WordBaro
         }
         async Task Turn(int number)
         {
-            if(busy||doc==null||doc.Pages==null||number<0||number>=doc.Pages.Count)return;
+            if(busy||number<0||number>=PageCount)return;
+            if(doc.Slides.Count>0){DisplaySlide(number);return;}
             Loading(true);
             try{var bitmap=await Task.Run(()=>doc.Pages.Render(number,1500));DisplayPage(bitmap,number);}
             catch{Report("이 페이지를 표시하지 못했어요.",true);}
             finally{Loading(false);}
         }
+        void SetPage(int index)
+        {
+            pageIndex=index;
+            Box("Page").Text=(index+1).ToString();
+            Label("Pages").Text="/  "+PageCount;
+            Btn("Prev").IsEnabled=index>0;
+            Btn("Next").IsEnabled=index+1<PageCount;
+        }
         void DisplayPage(BitmapSource bitmap,int index)
         {
-            UI<Image>("Paper").Source=bitmap;pageIndex=index;
-            Box("Page").Text=(index+1).ToString();
-            Label("Pages").Text="/  "+doc.Pages.Count;
-            Btn("Prev").IsEnabled=index>0;
-            Btn("Next").IsEnabled=index+1<doc.Pages.Count;
+            SetPage(index);
+            UI<Image>("Paper").Source=bitmap;
             UI<ScrollViewer>("PdfScroll").ScrollToHome();
             Report("PDF    •    Page Up / Page Down으로 이동    •    Ctrl + 마우스 휠로 확대 및 축소");
+        }
+        void DisplaySlide(int index)
+        {
+            SetPage(index);
+            Slide slide=doc.Slides[index];
+            Label("SlideNumber").Text="슬라이드 "+(index+1)+" / "+PageCount;
+            Visible("SlideTitle",slide.Title.Length>0);
+            Box("SlideTitle").Text=slide.Title;
+            var pictures=UI<StackPanel>("SlidePictures");
+            pictures.Children.Clear();
+            foreach(byte[] bytes in slide.Pictures){
+                BitmapImage image=Slide.Preview(bytes);
+                if(image==null)continue;
+                pictures.Children.Add(new Image {Source=image,Stretch=Stretch.Uniform,
+                    StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(0,16,0,0)});
+            }
+            Box("SlideBody").Text=slide.Body;
+            if(slide.Body.Length==0&&slide.Title.Length==0&&pictures.Children.Count==0)
+                Box("SlideBody").Text="이 슬라이드에 표시할 글이나 그림이 없어요.";
+            Visible("SlideBody",Box("SlideBody").Text.Length>0);
+            ChangeZoom(zoom);
+            UI<ScrollViewer>("SlideScroll").ScrollToHome();
+            Report("PowerPoint    •    Page Up / Page Down으로 이동    •    글 위주로 표시하며 원본 배치와 일부 그림은 생략됩니다.");
         }
         void ChangeZoom(int percent)
         {
@@ -266,6 +304,10 @@ namespace WordBaro
             Btn("Larger").IsEnabled=zoom<high;Btn("Smaller").IsEnabled=zoom>60;
             if(doc.Pages!=null){
                 UI<Image>("Paper").Width=Math.Max(220,Math.Min(720,(View.ActualWidth>0?View.ActualWidth:View.Width)-130))*zoom/100;
+            }else if(doc.Slides.Count>0){
+                Box("SlideTitle").FontSize=28*zoom/100.0;
+                Box("SlideBody").FontSize=18*zoom/100.0;
+                foreach(Image img in UI<StackPanel>("SlidePictures").Children)img.MaxHeight=410*zoom/100.0;
             }else if(doc.Sheets.Count>0){
                 Table.FontSize=14*zoom/100.0;Table.RowHeight=Math.Max(25,35*zoom/100);
                 foreach(var col in Table.Columns)col.Width=new DataGridLength((col.DisplayIndex==0?72:154)*zoom/100);
@@ -329,7 +371,10 @@ namespace WordBaro
         {
             var app=new Application();
             var view=new MainWindow();
-            if(args.Length>0)view.View.Loaded+=async(o,e)=>await view.Open(args[0]);
+            if(args.Length>0){
+                view.UI<Grid>("Welcome").Visibility=Visibility.Collapsed;
+                view.View.Loaded+=async(o,e)=>await view.Open(args[0]);
+            }
             app.Run(view.View);
         }
     }

@@ -65,6 +65,8 @@
 				<string>org.openxmlformats.spreadsheetml.sheet</string>
 				<string>com.microsoft.word.doc</string>
 				<string>com.microsoft.excel.xls</string>
+				<string>com.microsoft.powerpoint.ppt</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
 				<string>com.hancom.hwp</string>
 				<string>com.hancom.hwpx</string>
 			</array>

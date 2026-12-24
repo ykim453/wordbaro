@@ -1,8 +1,18 @@
 # 워드바로
 
-모바일과 Windows에서 PDF, 한글, Word, Excel 문서를 열어 보는 뷰어입니다. 파일을 선택하고 내용을 미리 보는 과정은 기기 안에서 처리합니다.
+**워드바로 1.1.0**은 Android와 Windows에서 PDF, 한글, Word, Excel, PowerPoint 문서를 읽는 앱입니다. 광고와 로그인 없이 문서를 기기에서 처리합니다. iPhone용 Flutter 소스도 포함합니다.
 
 ![워드바로 Windows 첫 화면의 파일 열기 버튼, 끌어놓기 영역, 최근 문서와 즐겨찾기 탭](assets/wordbaro.png)
+
+## 받은 파일 바로 열기
+
+- **Android**에서 카카오톡 첨부파일을 내려받고 열기 또는 공유 메뉴에서 워드바로를 고르면 바로 문서 화면으로 이동합니다. 보내는 앱이 파일을 다른 앱에 넘겨주지 않으면 기기에 저장한 뒤 워드바로의 **파일 선택**을 사용합니다.
+- **Windows**에서 설치 프로그램을 실행하면 시작 메뉴와 탐색기의 **연결 프로그램**에 워드바로가 추가됩니다. 기존 기본 앱은 유지됩니다.
+
+<p>
+  <img src="assets/mobile.png" width="285" alt="휴대폰 문서 목록과 파일 형식별 필터">
+  <img src="assets/presentation.png" width="285" alt="휴대폰에서 표와 그림이 포함된 PPTX의 첫 슬라이드를 읽는 화면">
+</p>
 
 ## 소스와 실행 방법
 
@@ -11,7 +21,7 @@
 | 모바일 · Flutter | [화면과 문서 처리](barodoc/lib) · [Android](barodoc/android) · [iOS](barodoc/ios) · [테스트](barodoc/test) | [개발 환경과 빌드 방법](barodoc/README.md) |
 | Windows · C# / WPF | [화면과 문서 처리](Windows) · [PDF 렌더링](Windows/PdfHost.cs) | [빌드 방법](Windows/README.md) · [사용 안내](Windows/안내.txt) |
 
-모바일은 `barodoc` 폴더에서 `flutter pub get` 후 `flutter test --concurrency=1`로 문서 읽기와 화면 동작을 확인할 수 있습니다. Windows는 `Windows` 폴더에서 PowerShell로 `.\build.ps1`을 실행한 뒤 `WordBaro.exe`를 엽니다.
+모바일은 `barodoc` 폴더에서 `flutter pub get` 후 `flutter test --concurrency=1`로 문서 읽기와 화면 동작을 확인할 수 있습니다. Windows는 `Windows` 폴더에서 PowerShell로 `.\build.ps1`을 실행한 뒤 `WordBaro.exe`를 엽니다. 설치 파일은 `.\build-installer.ps1`로 만듭니다.
 
 두 버전 모두 첫 화면에서 예시 PDF를 열어 페이지 이동과 확대를 시험할 수 있습니다.
 
@@ -33,12 +43,20 @@
 
 | 환경 | 사용 기술 | 구현 내용 |
 | --- | --- | --- |
-| 모바일 | Flutter · Dart | 파일을 앱에 보관하고 최근 문서와 즐겨찾기에서 다시 엽니다. Android에서는 `PdfRenderer`로 PDF 페이지를 표시합니다. |
+| 모바일 | Flutter · Dart | 파일을 앱에 보관하고 최근 문서와 즐겨찾기에서 다시 엽니다. Android는 열기와 공유 요청을 받아 문서 화면으로 연결하고 `PdfRenderer`로 PDF를 표시합니다. |
 | Windows | C# · WPF | 탐색기에서 파일을 끌어 놓거나 직접 선택해 엽니다. 별도 프로세스에서 PDF를 렌더링해 페이지 이미지를 화면에 전달합니다. |
 
 ## 지원 범위
 
-PDF는 페이지 단위로, 한글과 Word는 본문 위주로 보여 줍니다. Excel은 시트에 저장된 셀 값을 표시합니다. 복잡한 문서의 원래 배치 재현, 문서 편집, 수식 재계산은 지원하지 않습니다.
+| 문서 | 읽을 수 있는 내용 |
+| --- | --- |
+| PDF | 페이지 보기, 확대 및 페이지 이동 |
+| 한글 HWP 5.x, HWPX | 본문과 표 안의 글 |
+| Word DOC, DOCX | 문단과 제목 |
+| Excel XLS, XLSX | 시트별로 저장된 셀 값 |
+| PowerPoint PPT, PPTX | 슬라이드별 제목과 본문, PPTX 표 내용과 일부 PNG·JPEG 그림 |
+
+PDF는 100MB, 나머지 형식은 40MB까지 미리 볼 수 있습니다. 원본 슬라이드 배치와 애니메이션, 편집, 수식 재계산, 암호 문서는 지원하지 않습니다. 모바일은 읽은 문서의 사본을 앱 내부에 저장합니다. 최근 문서 메뉴에서 사본을 지워도 원본은 남습니다.
 
 본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
 

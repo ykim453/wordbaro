@@ -1,7 +1,7 @@
 name: barodoc
-description: PDF, 한글, Word, Excel을 기기에서 읽는 워드바로
+description: PDF, 한글, Word, Excel, PowerPoint를 기기에서 읽는 워드바로
 publish_to: none
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
