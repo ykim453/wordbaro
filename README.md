@@ -12,10 +12,12 @@ Android·iOS(Flutter)와 Windows(C# / WPF)에서 PDF, 한글(HWP/HWPX), Word(DOC
 ![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-13%2B-000000?logo=apple&logoColor=white)
 
-<p align="center">
-  <img src="./screenshot/wb-windows-home.png" width="60%" alt="워드바로 Windows 첫 화면" />
-  <img src="./screenshot/wb-mobile-home.png" width="30%" alt="워드바로 모바일 문서 목록 화면" />
-</p>
+---
+
+## 🎬 핵심 기능 시연
+
+### Windows WPF · Android Flutter 오프라인 문서 뷰어 시연
+![워드바로 Windows 및 Android 문서 뷰어 시연](./docs/gifs/01-viewer-walkthrough.gif)
 
 ---
 
